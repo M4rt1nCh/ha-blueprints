@@ -1,0 +1,72 @@
+blueprint:
+  name: Button – Einfach, Doppelt, Halten (Event-Entität)
+  description: >
+    Führt je nach Tastendruck (single, double, hold) eine frei wählbare
+    Aktion aus. Gedacht für Buttons mit einer Event-Entität, z. B. über
+    Zigbee2MQTT (Action-Entität).
+    Getestet mit einem ZG-101ZL und Zigbee2MQTT (Z2M)
+  domain: automation
+  input:
+    button:
+      name: Button (Event-Entität)
+      description: Die Event-Entität des Buttons, z. B. event.mein_button_action
+      selector:
+        entity:
+          filter:
+            - domain: event
+    single_action:
+      name: Einfacher Druck (single)
+      description: Wird bei einem einfachen Tastendruck ausgeführt.
+      default: []
+      selector:
+        action: {}
+    double_action:
+      name: Doppelter Druck (double)
+      description: Wird bei einem Doppeldruck ausgeführt.
+      default: []
+      selector:
+        action: {}
+    hold_action:
+      name: Halten (hold)
+      description: Wird beim langen Drücken ausgeführt.
+      default: []
+      selector:
+        action: {}
+
+mode: single
+
+triggers:
+  - trigger: event.received
+    target:
+      entity_id: !input button
+    options:
+      event_type:
+        - single
+        - double
+        - hold
+
+conditions: []
+
+actions:
+  - choose:
+      - conditions:
+          - condition: state
+            entity_id: !input button
+            attribute: event_type
+            state:
+              - single
+        sequence: !input single_action
+      - conditions:
+          - condition: state
+            entity_id: !input button
+            attribute: event_type
+            state:
+              - double
+        sequence: !input double_action
+      - conditions:
+          - condition: state
+            entity_id: !input button
+            attribute: event_type
+            state:
+              - hold
+        sequence: !input hold_action
