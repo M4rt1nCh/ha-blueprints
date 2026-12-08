@@ -1,0 +1,158 @@
+blueprint:
+  name: Chihiros Tagesablauf (dynamische Phasen)
+  description: >
+    Steuert eine Chihiros-Lampe über beliebig viele Tagesphasen. Jede Phase hat
+    einen Namen, eine Startzeit (Tageszeit), Rot/Grün/Blau/Weiß und einen
+    Übergang in Sekunden. Phasen lassen sich im Feld "Phasen" hinzufügen,
+    ändern, sortieren und löschen. Jede Phase wird zu ihrer Uhrzeit
+    ausgelöst, es gibt keine Delay-Ketten. Benötigt Home Assistant 2024.11
+    oder neuer.
+  domain: automation
+  input:
+    lamp:
+      name: Chihiros-Lampe
+      selector:
+        device:
+          filter:
+            - integration: chihiros
+    phases:
+      name: Phasen
+      description: >
+        Mit "Hinzufügen" legst du neue Phasen an. Die Reihenfolge spielt keine
+        Rolle, entscheidend ist die Startzeit. Übergang 0 = sofort.
+      selector:
+        object:
+          multiple: true
+          label_field: name
+          description_field: time
+          fields:
+            name:
+              label: Name
+              required: true
+              selector:
+                text: {}
+            time:
+              label: Startzeit
+              required: true
+              selector:
+                time: {}
+            red:
+              label: Rot (%)
+              selector:
+                number:
+                  min: 0
+                  max: 100
+                  step: 1
+                  unit_of_measurement: "%"
+                  mode: slider
+            green:
+              label: Grün (%)
+              selector:
+                number:
+                  min: 0
+                  max: 100
+                  step: 1
+                  unit_of_measurement: "%"
+                  mode: slider
+            blue:
+              label: Blau (%)
+              selector:
+                number:
+                  min: 0
+                  max: 100
+                  step: 1
+                  unit_of_measurement: "%"
+                  mode: slider
+            white:
+              label: Weiß (%)
+              selector:
+                number:
+                  min: 0
+                  max: 100
+                  step: 1
+                  unit_of_measurement: "%"
+                  mode: slider
+            transition:
+              label: Übergang (Sekunden)
+              selector:
+                number:
+                  min: 0
+                  max: 7200
+                  step: 30
+                  unit_of_measurement: s
+                  mode: box
+      default:
+        - name: Sonnenaufgang
+          time: "07:00:00"
+          red: 40
+          green: 40
+          blue: 40
+          white: 40
+          transition: 3600
+        - name: Mittagszeit
+          time: "11:00:00"
+          red: 45
+          green: 45
+          blue: 45
+          white: 45
+          transition: 1800
+        - name: Nachmittag
+          time: "14:00:00"
+          red: 45
+          green: 45
+          blue: 45
+          white: 45
+          transition: 0
+        - name: Abend
+          time: "17:00:00"
+          red: 35
+          green: 35
+          blue: 35
+          white: 35
+          transition: 1800
+        - name: Sonnenuntergang
+          time: "20:00:00"
+          red: 0
+          green: 0
+          blue: 0
+          white: 0
+          transition: 0
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  phases: !input phases
+  now_hm: "{{ now().strftime('%H:%M') }}"
+  active: >
+    {% set ns = namespace(p=none) %}
+    {% for p in phases %}
+      {% if (p.time | string)[:5] == now_hm %}
+        {% set ns.p = p %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.p }}
+
+triggers:
+  - trigger: time_pattern
+    minutes: "/1"
+    seconds: 0
+
+conditions:
+  - condition: template
+    value_template: "{{ active is mapping }}"
+
+actions:
+  - action: logbook.log
+    data:
+      name: Chihiros
+      message: "Phase {{ active.name | default('?') }} gestartet ({{ now_hm }})"
+  - action: chihiros.set_channels
+    target:
+      device_id: !input lamp
+    data:
+      red: "{{ active.red | default(0) | int }}"
+      green: "{{ active.green | default(0) | int }}"
+      blue: "{{ active.blue | default(0) | int }}"
+      white: "{{ active.white | default(0) | int }}"
+      transition: "{{ active.transition | default(0) | int }}"
